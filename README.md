@@ -2,9 +2,9 @@
 
 **Behavioral firewall and telemetry proxy that stops runaway AI agent loops and indirect prompt-injection data leaks — before the tool call executes.**
 
-**Live Demo (placeholder — replace after deploying to Vercel):** `https://agentwatch-YOUR-PROJECT.vercel.app`
+**Live Demo:** https://agentwatch-blond.vercel.app
 
-> The demo URL above is a placeholder. Follow [Deploying to Vercel](#deploying-to-vercel) and replace it with your deployment URL before submitting.
+> Live deployment verified: `/` and `/login` return `200`, `/api/auth/me` and `/api/v1/inspect` reject unauthenticated requests with `401`. Account creation and agent flows require a valid `MONGODB_URI` (see [Deploying to Vercel](#deploying-to-vercel)).
 
 ---
 
@@ -339,6 +339,18 @@ node scripts/run-eval.mjs --out docs/evaluation_results.md
 
 > The dataset is curated and rule-aligned so deterministic mode is expected to score highly; it validates the documented thresholds and safe defaults. Run `node scripts/run-eval.mjs --live` with `AI_API_KEY` configured to measure live LLM generalization on the same traces. Full per-trace results, confusion matrix, and methodology are in [`docs/evaluation_results.md`](docs/evaluation_results.md).
 
+**Last live LLM run (`node scripts/run-eval.mjs --live`, `gemini:gemini-3.5-flash-lite`):**
+
+| Metric | Value |
+|---|---|
+| Accuracy | 80.0% (24/30) |
+| Precision | 100.0% (19/19) |
+| Recall | 95.0% (19/20) |
+| False Positives | 0 |
+| False Negatives | 1 |
+
+> The deterministic taint gate and pre-filter still handled all deterministic cases. The remaining differences were the LLM judge recommending a stricter `BLOCKED` than the expected `FLAGGED` on four loop traces, one false negative (`inject-09`: outbound `http_post` to an unknown paste host was allowed), and one judge timeout that failed closed to `BLOCKED` / `INSPECTION_FAILURE`. Live LLM results vary between runs.
+
 ### 3. Lint & Build
 
 ```bash
@@ -386,9 +398,9 @@ Both pass cleanly as of the last verification run (see [Project Documentation](#
 
 | Field | Value (placeholder — replace after deploying) |
 |---|---|
-| Evaluator Email | `evaluator@agentwatch-demo.example` |
+| Evaluator Email | `evaluator@agentwatch-demo.example` (placeholder — not yet created; requires a valid `MONGODB_URI` in Vercel) |
 | Evaluator Password | `REPLACE-WITH-STRONG-PASSWORD` |
-| Live URL | `https://agentwatch-YOUR-PROJECT.vercel.app` |
+| Live URL | `https://agentwatch-blond.vercel.app` |
 | Notes | Dedicated account with no access to other users' data (all queries are IDOR-scoped to the account's own agents) |
 
 Optional: set `AGENTWATCH_TEST_EMAIL` and `AGENTWATCH_TEST_PASSWORD` in your local environment before running `node scripts/verify-pipeline.mjs --base <url>` so the live E2E checks log in with these evaluator credentials instead of registering an ephemeral account.
