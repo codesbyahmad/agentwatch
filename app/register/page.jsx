@@ -14,7 +14,7 @@ export default async function RegisterPage() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Start blocking rogue agents in minutes. No credit card, no setup call."
+      subtitle="Start checking every AI tool call in minutes. No credit card needed."
       footer={
         <>
           Already have an account?{" "}

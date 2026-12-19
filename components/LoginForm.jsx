@@ -21,11 +21,11 @@ export default function LoginForm() {
     setFieldErrors({});
 
     const nextErrors = {};
-    if (!email.trim()) nextErrors.email = "Email is required.";
-    if (!password) nextErrors.password = "Password is required.";
+    if (!email.trim()) nextErrors.email = "Enter your email address.";
+    if (!password) nextErrors.password = "Enter your password.";
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
-      setError("Please fill in both fields to sign in.");
+      setError("Enter your email and password to continue.");
       return;
     }
 
@@ -39,16 +39,20 @@ export default function LoginForm() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        const rawError = data.error || "";
+        if (response.status === 401 || /invalid email or password/i.test(rawError)) {
+          setError("Incorrect email or password. Please try again.");
+          return;
+        }
         if (Array.isArray(data.details)) {
           const mapped = {};
           for (const detail of data.details) {
             if (detail?.path) mapped[detail.path] = detail.message;
           }
           setFieldErrors(mapped);
-          const detailText = data.details.map((detail) => detail.message).join(" ");
-          setError([data.error || "Could not sign you in.", detailText].filter(Boolean).join(" "));
+          setError("Check your email and password and try again.");
         } else {
-          setError(data.error || "Could not sign you in. Please try again.");
+          setError(rawError || "We could not sign you in. Please try again.");
         }
         return;
       }
@@ -68,7 +72,7 @@ export default function LoginForm() {
 
       <div>
         <label htmlFor="login-email" className="aw-label">
-          Email address
+          Email
         </label>
         <div className="relative">
           <Mail

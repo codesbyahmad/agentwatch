@@ -7,6 +7,11 @@ import {
   withRoute,
 } from "@/lib/api.js";
 import { EventsQuerySchema } from "@/lib/apiSchemas.js";
+import {
+  ATTACK_TYPE_HEADLINES,
+  ATTACK_TYPE_LABELS,
+  ATTACK_TYPES,
+} from "@/lib/constants.js";
 import Event from "@/models/Event.js";
 
 export const dynamic = "force-dynamic";
@@ -34,11 +39,31 @@ export const GET = withRoute(async (request) => {
   if (agentId) query.agentId = agentId;
   if (search) {
     const regex = new RegExp(escapeRegex(search), "i");
+    // The UI shows plain-English threat labels, so map those labels (and
+    // headlines) back to the stored attackType codes they describe.
+    const matchedAttackTypes = ATTACK_TYPES.filter(
+      (type) =>
+        regex.test(ATTACK_TYPE_LABELS[type] || "") ||
+        regex.test(ATTACK_TYPE_HEADLINES[type] || "")
+    );
+    // Tool names are stored as snake_case IDs (e.g. search_docs), so let a
+    // search for "search docs" match them too.
+    const toolRegex = new RegExp(
+      search
+        .trim()
+        .split(/\s+/)
+        .map(escapeRegex)
+        .join("[\\s_-]+"),
+      "i"
+    );
     query.$or = [
-      { toolName: regex },
+      { toolName: toolRegex },
       { plainEnglishReason: regex },
       { attackType: regex },
     ];
+    if (matchedAttackTypes.length > 0) {
+      query.$or.push({ attackType: { $in: matchedAttackTypes } });
+    }
   }
 
   const [total, docs] = await Promise.all([

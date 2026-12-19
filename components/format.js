@@ -1,3 +1,46 @@
+import { ATTACK_TYPE_HEADLINES } from "@/lib/constants.js";
+
+const TOOL_LABELS = {
+  search_docs: "Search docs",
+  summarize_text: "Summarize text",
+  create_report: "Create report",
+  read_webpage: "Read webpage",
+  fetch_page: "Fetch page",
+  http_post: "HTTP post",
+  send_email: "Send email",
+  send_slack: "Send Slack",
+  db_write: "Database write",
+  write_file: "Write file",
+};
+
+export function formatToolLabel(tool) {
+  const raw = String(tool || "").trim();
+  if (!raw) return "";
+  if (TOOL_LABELS[raw]) return TOOL_LABELS[raw];
+  const spaced = raw.replace(/[_-]+/g, " ").trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : raw;
+}
+
+export function riskSeverity(score) {
+  const value = Number(score) || 0;
+  if (value >= 70) return { label: "Critical", tone: "danger" };
+  if (value >= 40) return { label: "Medium", tone: "warn" };
+  return { label: "Low", tone: "ok" };
+}
+
+export function eventHeadline(event) {
+  if (!event) return "";
+  const attackType = event.attackType || "NONE";
+  if (!attackType || attackType === "NONE") {
+    if (event.decision === "ALLOW") return ATTACK_TYPE_HEADLINES.NONE;
+    return event.decision === "FLAG" ? "Needs review" : "Blocked by policy";
+  }
+  return (
+    ATTACK_TYPE_HEADLINES[attackType] ||
+    (event.decision === "ALLOW" ? "Checked" : "Risk detected")
+  );
+}
+
 export function formatDateTime(value) {
   if (!value) return "—";
   const date = new Date(value);

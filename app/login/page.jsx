@@ -14,7 +14,7 @@ export default async function LoginPage() {
   return (
     <AuthShell
       title="Welcome back"
-      subtitle="Sign in to inspect agents, mint capability tokens, and review verdicts."
+      subtitle="Sign in to see what your AI agents are doing."
       footer={
         <>
           New to AgentWatch?{" "}

@@ -23,7 +23,7 @@ export default function Logo({ href = "/", compact = false }) {
             className="mt-0.5 text-[0.6rem] font-semibold uppercase tracking-[0.16em]"
             style={{ color: "var(--muted)" }}
           >
-            Agent firewall
+            AI tool firewall
           </span>
         </span>
       )}

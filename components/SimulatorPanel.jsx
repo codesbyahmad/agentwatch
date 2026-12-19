@@ -13,13 +13,22 @@ import {
 } from "lucide-react";
 import { SIMULATION_SCENARIOS } from "@/lib/constants.js";
 import ErrorBanner from "./ErrorBanner";
-import { AttackTypeBadge, DecisionBadge } from "./Badges";
-import { prettyJson } from "./format";
+import { DecisionBadge, RiskBadge } from "./Badges";
+import { eventHeadline, prettyJson } from "./format";
 
 const SCENARIO_ICONS = {
   normal_task: Activity,
   scraper_loop: RefreshCw,
   indirect_injection_leak: Bug,
+};
+
+const SCENARIO_TONES = {
+  normal_task: { backgroundColor: "var(--ok-soft)", color: "var(--ok)" },
+  scraper_loop: { backgroundColor: "var(--warn-soft)", color: "var(--warn)" },
+  indirect_injection_leak: {
+    backgroundColor: "var(--danger-soft)",
+    color: "var(--danger)",
+  },
 };
 
 export default function SimulatorPanel({ onComplete }) {
@@ -86,15 +95,19 @@ export default function SimulatorPanel({ onComplete }) {
           <div className="flex flex-wrap items-center gap-2">
             <span className="aw-eyebrow">
               <Sparkles size={13} />
-              1-Click Live Attack Simulator
+              Try it live
             </span>
-            <span className="aw-badge aw-badge-info">Real signed pipeline</span>
+            <span className="aw-badge aw-badge-info">Same 7-step pipeline</span>
           </div>
-          <h2 className="mt-2 text-xl font-bold">Watch three real attack patterns hit the firewall.</h2>
-          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
-            Each click mints a scoped capability JWT and HMAC-signs server-side
-            telemetry, then sends it through the exact same 7-step inspection
-            pipeline as production traffic. No bypass.
+          <h2 className="mt-2 text-xl font-bold">
+            Watch AgentWatch stop real attack patterns.
+          </h2>
+          <p
+            className="mt-1.5 max-w-2xl text-sm leading-relaxed"
+            style={{ color: "var(--muted)" }}
+          >
+            Each button sends signed test requests through the exact same firewall
+            as your production agents. Pick one scenario or run all three.
           </p>
         </div>
 
@@ -102,14 +115,14 @@ export default function SimulatorPanel({ onComplete }) {
           type="button"
           onClick={runAll}
           disabled={busy}
-          className="aw-btn aw-btn-primary shrink-0"
+          className="aw-btn aw-btn-primary shrink-0 self-start"
         >
           {running === "all" ? (
             <Loader2 size={16} className="aw-spin" />
           ) : (
             <Play size={15} />
           )}
-          {running === "all" ? "Running full demo…" : "Run full demo"}
+          {running === "all" ? "Running all three…" : "Run all three"}
         </button>
       </div>
 
@@ -125,27 +138,21 @@ export default function SimulatorPanel({ onComplete }) {
         <div className="grid gap-3 md:grid-cols-3">
           {SIMULATION_SCENARIOS.map((scenario) => {
             const Icon = SCENARIO_ICONS[scenario.id] || Activity;
-            const active = running === scenario.id || running === "all";
+            const tone = SCENARIO_TONES[scenario.id] || SCENARIO_TONES.normal_task;
             return (
               <button
                 key={scenario.id}
                 type="button"
                 onClick={() => runOne(scenario.id)}
                 disabled={busy}
-                className="aw-card-soft group flex items-start gap-3 p-4 text-left transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+                className="aw-card-soft group flex items-start gap-3 p-4 text-left transition-all hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
                 style={{ backgroundColor: "var(--surface-2)" }}
               >
                 <span
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                  style={{
-                    backgroundColor:
-                      scenario.id === "normal_task"
-                        ? "var(--ok-soft)"
-                        : "var(--danger-soft)",
-                    color: scenario.id === "normal_task" ? "var(--ok)" : "var(--danger)",
-                  }}
+                  style={tone}
                 >
-                  {active && running === scenario.id ? (
+                  {running === scenario.id ? (
                     <Loader2 size={18} className="aw-spin" />
                   ) : (
                     <Icon size={18} />
@@ -153,14 +160,21 @@ export default function SimulatorPanel({ onComplete }) {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-bold">{scenario.label}</span>
-                  <span className="mt-1 block text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
+                  <span
+                    className="mt-1 block text-xs leading-relaxed"
+                    style={{ color: "var(--muted)" }}
+                  >
                     {scenario.description}
                   </span>
                   <span
                     className="mt-2 inline-flex items-center gap-1 text-xs font-semibold"
                     style={{ color: "var(--accent)" }}
                   >
-                    {running === scenario.id ? "Inspecting…" : "Run scenario"}
+                    {running === scenario.id
+                      ? "Running…"
+                      : running === "all"
+                        ? "Running demo…"
+                        : "Run demo"}
                   </span>
                 </span>
               </button>
@@ -170,31 +184,58 @@ export default function SimulatorPanel({ onComplete }) {
 
         {batches.length > 0 && (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p
+                className="text-xs font-bold uppercase tracking-[0.09em]"
+                style={{ color: "var(--muted)" }}
+              >
+                Results
+              </p>
+              <span className="text-[0.7rem]" style={{ color: "var(--muted)" }}>
+                Open any row for the redacted payload and hash details
+              </span>
+            </div>
+
             {batches.map((batch) => (
               <div key={batch.sessionId} className="aw-card-soft aw-fade-up overflow-hidden">
                 <div
                   className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3"
-                  style={{ borderColor: "var(--line)", backgroundColor: "var(--surface-2)" }}
+                  style={{
+                    borderColor: "var(--line)",
+                    backgroundColor: "var(--surface-2)",
+                  }}
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-bold">{batch.label}</p>
-                    <p className="truncate text-[0.7rem]" style={{ color: "var(--muted)" }}>
-                      {batch.agent?.name} · <span className="aw-mono">{batch.sessionId}</span>
+                    <p
+                      className="truncate text-[0.7rem]"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      {batch.agent?.name} ·{" "}
+                      <span className="aw-mono">{batch.sessionId}</span>
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="aw-badge aw-badge-allow">{batch.summary.allowed} allowed</span>
-                    <span className="aw-badge aw-badge-flag">{batch.summary.flagged} flagged</span>
-                    <span className="aw-badge aw-badge-blocked">{batch.summary.blocked} blocked</span>
-                    <span className="aw-badge aw-badge-neutral">peak risk {batch.summary.maxRisk}</span>
+                    <span className="aw-badge aw-badge-allow">
+                      {batch.summary.allowed} allowed
+                    </span>
+                    <span className="aw-badge aw-badge-flag">
+                      {batch.summary.flagged} flagged
+                    </span>
+                    <span className="aw-badge aw-badge-blocked">
+                      {batch.summary.blocked} blocked
+                    </span>
+                    <span className="aw-badge aw-badge-neutral">
+                      peak risk {batch.summary.maxRisk}
+                    </span>
                   </div>
                 </div>
 
-                <ol className="divide-y" style={{ borderColor: "var(--line)" }}>
+                <ol>
                   {batch.events.map((item, index) => (
                     <li
                       key={item.eventId}
-                      className="px-4 py-3"
+                      className="px-4 py-3.5"
                       style={{
                         borderTop: index === 0 ? "none" : "1px solid var(--line)",
                       }}
@@ -203,33 +244,32 @@ export default function SimulatorPanel({ onComplete }) {
                         <div className="flex min-w-0 items-start gap-3">
                           <span
                             className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[0.68rem] font-bold"
-                            style={{ backgroundColor: "var(--surface-3)", color: "var(--muted)" }}
+                            style={{
+                              backgroundColor: "var(--surface-3)",
+                              color: "var(--muted)",
+                            }}
                           >
                             {item.sequenceNumber}
                           </span>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="aw-mono text-xs font-semibold">{item.toolName}</span>
+                              <span className="text-sm font-semibold">
+                                {item.toolName} · {eventHeadline(item)}
+                              </span>
                               <DecisionBadge decision={item.decision} />
-                              <AttackTypeBadge attackType={item.attackType} />
                             </div>
-                            <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--ink-soft)" }}>
+                            <p
+                              className="mt-1 text-xs leading-relaxed"
+                              style={{ color: "var(--ink-soft)" }}
+                            >
                               {item.plainEnglishReason}
-                            </p>
-                            <p className="mt-1 text-[0.68rem]" style={{ color: "var(--muted)" }}>
-                              {item.provenance} · risk {item.riskScore}/100 · judge {item.modelUsed}
                             </p>
                           </div>
                         </div>
-                        <span
-                          className="aw-badge shrink-0 self-start"
-                          style={{
-                            backgroundColor: "var(--surface-3)",
-                            color: "var(--muted)",
-                          }}
-                        >
-                          {item.riskScore}/100
-                        </span>
+                        <RiskBadge
+                          score={item.riskScore}
+                          className="shrink-0 self-start"
+                        />
                       </div>
 
                       <details className="group mt-2 sm:ml-9">
@@ -237,16 +277,42 @@ export default function SimulatorPanel({ onComplete }) {
                           className="inline-flex cursor-pointer list-none items-center gap-1 text-[0.7rem] font-semibold"
                           style={{ color: "var(--muted)" }}
                         >
-                          <ChevronDown size={13} className="transition-transform group-open:rotate-180" />
-                          Redacted payload &amp; hash
+                          <ChevronDown
+                            size={13}
+                            className="transition-transform group-open:rotate-180"
+                          />
+                          Technical details — redacted payload &amp; hash
                         </summary>
                         <div className="mt-2 grid gap-2 lg:grid-cols-2">
-                          <pre className="aw-code max-h-44 overflow-auto text-[0.68rem]">
-                            {prettyJson(item.redactedPayload)}
-                          </pre>
-                          <pre className="aw-code max-h-44 overflow-auto text-[0.68rem]">
-                            {`prev: ${item.prevEventHash}\ncurr: ${item.currentEventHash}`}
-                          </pre>
+                          <div>
+                            <p
+                              className="text-[0.62rem] font-bold uppercase tracking-[0.09em]"
+                              style={{ color: "var(--muted)" }}
+                            >
+                              Redacted payload
+                            </p>
+                            <pre className="aw-code mt-1 max-h-44 overflow-auto text-[0.68rem]">
+                              {prettyJson(item.redactedPayload)}
+                            </pre>
+                          </div>
+                          <div>
+                            <p
+                              className="text-[0.62rem] font-bold uppercase tracking-[0.09em]"
+                              style={{ color: "var(--muted)" }}
+                            >
+                              Hash chain &amp; raw fields
+                            </p>
+                            <pre className="aw-code mt-1 max-h-44 overflow-auto text-[0.68rem]">
+{`prevEventHash : ${item.prevEventHash}
+currentHash   : ${item.currentEventHash}
+decision      : ${item.decision}
+attackType    : ${item.attackType}
+provenance    : ${item.provenance}
+sessionTaint  : ${item.sessionTaint}
+riskScore     : ${item.riskScore}
+modelUsed     : ${item.modelUsed}`}
+                            </pre>
+                          </div>
                         </div>
                       </details>
                     </li>
@@ -259,12 +325,19 @@ export default function SimulatorPanel({ onComplete }) {
 
         {batches.length === 0 && !busy && (
           <div
-            className="flex items-center gap-3 rounded-xl border border-dashed px-4 py-4 text-sm"
+            className="flex items-start gap-3 rounded-xl border border-dashed px-4 py-4 text-sm"
             style={{ borderColor: "var(--line-strong)", color: "var(--muted)" }}
           >
-            <ShieldCheck size={18} style={{ color: "var(--accent)" }} className="shrink-0" />
-            Pick a scenario above, or run the full demo to inspect all three in
-            sequence. Every simulated event counts toward your daily allowance.
+            <ShieldCheck
+              size={18}
+              style={{ color: "var(--accent)" }}
+              className="mt-0.5 shrink-0"
+            />
+            <p className="leading-relaxed">
+              Pick a scenario above, or run all three. Every demo uses a real
+              access token and signed request through the same 7-step pipeline —
+              no bypass. Demo calls count toward your daily inspection allowance.
+            </p>
           </div>
         )}
       </div>

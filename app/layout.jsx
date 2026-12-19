@@ -1,9 +1,9 @@
 import "./globals.css";
 
 export const metadata = {
-  title: "AgentWatch — Behavioral Firewall for AI Agents",
+  title: "AgentWatch — Stop rogue AI agents before they leak data",
   description:
-    "Stop rogue AI agents and bot swarms before they leak data. HMAC-signed telemetry, causal taint tracking, fail-closed inspection, and a tamper-evident hash chain.",
+    "AgentWatch checks every AI tool call before it runs: HMAC-signed requests, secret redaction, causal taint tracking, a fail-closed judge, and a SHA-256 hash-chained audit log.",
 };
 
 export const viewport = {

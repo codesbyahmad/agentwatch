@@ -4,14 +4,14 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { ATTACK_TYPE_LABELS } from "@/lib/constants.js";
 
 const COLORS = {
-  NONE: "#10b981",
-  LOOP_STORM: "#f59e0b",
-  SCRAPER_ABUSE: "#f97316",
-  PROMPT_INJECTION: "#e11d48",
-  DATA_EXFILTRATION: "#be123c",
-  UNAUTHORIZED_TOOL: "#8b5cf6",
-  TAINT_ESCALATION: "#ef4444",
-  INSPECTION_FAILURE: "#64748b",
+  NONE: "var(--ok)",
+  LOOP_STORM: "var(--warn)",
+  SCRAPER_ABUSE: "var(--accent)",
+  PROMPT_INJECTION: "var(--danger)",
+  DATA_EXFILTRATION: "var(--danger)",
+  UNAUTHORIZED_TOOL: "var(--info)",
+  TAINT_ESCALATION: "var(--danger)",
+  INSPECTION_FAILURE: "var(--muted)",
 };
 
 export default function AttackVectorChart({ data = [] }) {
@@ -38,12 +38,12 @@ export default function AttackVectorChart({ data = [] }) {
               {chartData.map((entry) => (
                 <Cell
                   key={entry.attackType}
-                  fill={COLORS[entry.attackType] || "#6366f1"}
+                  fill={COLORS[entry.attackType] || "var(--info)"}
                 />
               ))}
             </Pie>
             <Tooltip
-              formatter={(value, name) => [`${value} events`, name]}
+              formatter={(value, name) => [`${value} calls`, name]}
               contentStyle={{
                 backgroundColor: "var(--surface)",
                 border: "1px solid var(--line)",
@@ -60,7 +60,7 @@ export default function AttackVectorChart({ data = [] }) {
             className="text-[0.62rem] font-semibold uppercase tracking-[0.12em]"
             style={{ color: "var(--muted)" }}
           >
-            events
+            calls
           </span>
         </div>
       </div>
@@ -71,7 +71,7 @@ export default function AttackVectorChart({ data = [] }) {
             <span className="flex min-w-0 items-center gap-2">
               <span
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: COLORS[item.attackType] || "#6366f1" }}
+                style={{ backgroundColor: COLORS[item.attackType] || "var(--info)" }}
               />
               <span className="truncate" style={{ color: "var(--ink-soft)" }}>
                 {item.label}

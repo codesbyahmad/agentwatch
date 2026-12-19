@@ -1,5 +1,6 @@
 import { AlertTriangle, CheckCircle2, ShieldX } from "lucide-react";
 import { ATTACK_TYPE_LABELS } from "@/lib/constants.js";
+import { riskSeverity } from "./format";
 
 const DECISION_META = {
   ALLOW: { label: "ALLOWED", className: "aw-badge-allow", Icon: CheckCircle2 },
@@ -22,6 +23,24 @@ export function DecisionBadge({ decision, className = "" }) {
   );
 }
 
+const RISK_CLASS = {
+  danger: "aw-badge-blocked",
+  warn: "aw-badge-flag",
+  ok: "aw-badge-allow",
+};
+
+export function RiskBadge({ score, className = "" }) {
+  const value = Number(score) || 0;
+  const severity = riskSeverity(value);
+  return (
+    <span
+      className={`aw-badge ${RISK_CLASS[severity.tone] || "aw-badge-neutral"} ${className}`}
+    >
+      {severity.label} · {value}
+    </span>
+  );
+}
+
 const HOT_ATTACKS = new Set([
   "DATA_EXFILTRATION",
   "TAINT_ESCALATION",
@@ -31,7 +50,7 @@ const HOT_ATTACKS = new Set([
 
 export function AttackTypeBadge({ attackType }) {
   if (!attackType || attackType === "NONE") {
-    return <span className="aw-badge aw-badge-neutral">Benign</span>;
+    return <span className="aw-badge aw-badge-neutral">No threat</span>;
   }
   const className = HOT_ATTACKS.has(attackType) ? "aw-badge-blocked" : "aw-badge-flag";
   return (

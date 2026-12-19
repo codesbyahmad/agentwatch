@@ -18,11 +18,21 @@ export default function RegisterForm() {
 
   function validateClient() {
     const nextErrors = {};
-    if (name.trim().length < 2) nextErrors.name = "Name must be at least 2 characters.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!name.trim()) {
+      nextErrors.name = "Enter your full name.";
+    } else if (name.trim().length < 2) {
+      nextErrors.name = "Use at least 2 characters.";
+    }
+    if (!email.trim()) {
+      nextErrors.email = "Enter your email address.";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       nextErrors.email = "Enter a valid email address.";
     }
-    if (password.length < 8) nextErrors.password = "Password must be at least 8 characters.";
+    if (!password) {
+      nextErrors.password = "Choose a password.";
+    } else if (password.length < 8) {
+      nextErrors.password = "Use at least 8 characters.";
+    }
     if (confirmPassword !== password) {
       nextErrors.confirmPassword = "Passwords do not match.";
     }
@@ -37,7 +47,7 @@ export default function RegisterForm() {
     const clientErrors = validateClient();
     if (Object.keys(clientErrors).length > 0) {
       setFieldErrors(clientErrors);
-      setError("Please fix the highlighted fields before continuing.");
+      setError("Check the highlighted fields and try again.");
       return;
     }
 
@@ -55,16 +65,19 @@ export default function RegisterForm() {
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
+        if (response.status === 409) {
+          setError("Account already exists — try logging in.");
+          return;
+        }
         if (Array.isArray(data.details)) {
           const mapped = {};
           for (const detail of data.details) {
             if (detail?.path) mapped[detail.path] = detail.message;
           }
           setFieldErrors(mapped);
-          const detailText = data.details.map((detail) => detail.message).join(" ");
-          setError([data.error || "Could not create your account.", detailText].filter(Boolean).join(" "));
+          setError("Check the highlighted fields and try again.");
         } else {
-          setError(data.error || "Could not create your account. Please try again.");
+          setError(data.error || "We could not create your account. Please try again.");
         }
         return;
       }
@@ -113,7 +126,7 @@ export default function RegisterForm() {
 
       <div>
         <label htmlFor="register-email" className="aw-label">
-          Work email
+          Email
         </label>
         <div className="relative">
           <Mail
@@ -142,7 +155,10 @@ export default function RegisterForm() {
 
       <div>
         <label htmlFor="register-password" className="aw-label">
-          Password <span style={{ color: "var(--muted)", fontWeight: 400 }}>(8+ characters)</span>
+          Password{" "}
+          <span style={{ color: "var(--muted)", fontWeight: 400 }}>
+            (at least 8 characters)
+          </span>
         </label>
         <div className="relative">
           <Lock
@@ -156,7 +172,7 @@ export default function RegisterForm() {
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             className="aw-input pl-9 pr-10"
-            placeholder="Choose a strong password"
+            placeholder="Choose a password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             aria-invalid={Boolean(fieldErrors.password)}
@@ -194,7 +210,7 @@ export default function RegisterForm() {
             type={showPassword ? "text" : "password"}
             autoComplete="new-password"
             className="aw-input pl-9"
-            placeholder="Repeat your password"
+            placeholder="Type your password again"
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
             aria-invalid={Boolean(fieldErrors.confirmPassword)}
@@ -209,12 +225,11 @@ export default function RegisterForm() {
 
       <button type="submit" disabled={loading} className="aw-btn aw-btn-primary w-full py-2.5">
         {loading ? <Loader2 size={16} className="aw-spin" /> : <UserPlus size={16} />}
-        {loading ? "Creating account…" : "Create free account"}
+        {loading ? "Creating account…" : "Create account"}
       </button>
 
       <p className="text-center text-[0.72rem] leading-relaxed" style={{ color: "var(--muted)" }}>
-        Your password is hashed with bcryptjs. AgentWatch never stores plaintext
-        credentials or raw secrets.
+        Passwords are stored securely — we never keep plain text.
       </p>
     </form>
   );

@@ -5,8 +5,10 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   Bot,
+  CheckCircle2,
   GitBranch,
   RefreshCw,
   ShieldX,
@@ -16,9 +18,15 @@ import {
 import ErrorBanner from "./ErrorBanner";
 import EmptyState from "./EmptyState";
 import { ChartSkeleton, KpiSkeleton, ListSkeleton } from "./Skeleton";
-import { AttackTypeBadge, DecisionBadge } from "./Badges";
+import { DecisionBadge, RiskBadge } from "./Badges";
 import SimulatorPanel from "./SimulatorPanel";
-import { formatNumber, formatPercent, formatRelative } from "./format";
+import InfoTip from "./InfoTip";
+import {
+  eventHeadline,
+  formatNumber,
+  formatPercent,
+  formatRelative,
+} from "./format";
 
 const RiskTrendChart = dynamic(() => import("./RiskTrendChart"), {
   ssr: false,
@@ -75,26 +83,44 @@ export default function DashboardClient({ user }) {
 
   const kpis = [
     {
-      label: "Total inspected",
+      label: "Total checked",
       value: formatNumber(totals?.inspected || 0),
-      sub: `${formatNumber(totals?.allowed || 0)} allowed · ${formatNumber(totals?.flagged || 0)} flagged`,
+      sub: "Every AI tool call inspected",
       icon: Activity,
       tone: "info",
     },
     {
-      label: "Threats blocked",
+      label: "Blocked",
       value: formatNumber(totals?.blocked || 0),
       sub:
         blockRate === null
-          ? "No traffic inspected yet"
-          : `${formatPercent(blockRate)} of inspected traffic`,
+          ? "No calls checked yet"
+          : `${formatPercent(blockRate)} of checked calls stopped`,
       icon: ShieldX,
       tone: "danger",
     },
     {
-      label: "Active taint alerts",
+      label: "Flagged",
+      value: formatNumber(totals?.flagged || 0),
+      sub: "Suspicious calls held for review",
+      icon: AlertTriangle,
+      tone: "warn",
+    },
+    {
+      label: "Allowed",
+      value: formatNumber(totals?.allowed || 0),
+      sub: "Safe calls that ran normally",
+      icon: CheckCircle2,
+      tone: "ok",
+    },
+  ];
+
+  const insights = [
+    {
+      label: "Tainted sessions",
       value: formatNumber(stats?.activeTaintAlerts || 0),
-      sub: "Sessions tainted by untrusted data",
+      sub: "Blocked from sending data out",
+      tip: "A session becomes tainted after it reads untrusted external content. Outbound and changing tools are then blocked.",
       icon: GitBranch,
       tone: "warn",
     },
@@ -103,10 +129,21 @@ export default function DashboardClient({ user }) {
       value: formatPercent(feedback?.precision),
       sub:
         feedback?.total > 0
-          ? `Recall ${formatPercent(feedback.recall)} · ${feedback.total} feedback votes`
-          : "Mark verdicts in Events to calibrate",
+          ? `Recall ${formatPercent(feedback.recall)} · ${feedback.total} feedback ${feedback.total === 1 ? "vote" : "votes"}`
+          : "Mark results in Events to tune this score",
+      tip: "Precision is the share of flagged or blocked calls reviewers marked accurate. Recall is the share of real problems reviewers confirmed.",
       icon: Target,
       tone: "ok",
+    },
+    {
+      label: "Active agents",
+      value: stats?.agents
+        ? `${formatNumber(stats.agents.active)} of ${formatNumber(stats.agents.total)}`
+        : "—",
+      sub: "Agents allowed to run",
+      tip: "Counts agents with Active status. Revoked agents cannot create new access tokens.",
+      icon: Bot,
+      tone: "info",
     },
   ];
 
@@ -114,12 +151,12 @@ export default function DashboardClient({ user }) {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="aw-eyebrow">Command center</p>
+          <p className="aw-eyebrow">Overview</p>
           <h1 className="mt-2 text-2xl font-bold sm:text-3xl">
             Welcome back, {firstName}
           </h1>
           <p className="mt-1.5 text-sm" style={{ color: "var(--muted)" }}>
-            Every agent action, verdict, and leak attempt in one place.
+            Here&apos;s what your AI agents did — and what AgentWatch stopped.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -152,31 +189,77 @@ export default function DashboardClient({ user }) {
           ))}
         </div>
       ) : stats ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {kpis.map((kpi) => {
-            const Icon = kpi.icon;
-            return (
-              <div key={kpi.label} className="aw-card p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <p className="text-xs font-semibold" style={{ color: "var(--muted)" }}>
-                    {kpi.label}
+        <div className="space-y-3">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {kpis.map((kpi) => {
+              const Icon = kpi.icon;
+              return (
+                <div key={kpi.label} className="aw-card p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <p
+                      className="text-xs font-semibold"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      {kpi.label}
+                    </p>
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
+                      style={TONES[kpi.tone]}
+                    >
+                      <Icon size={17} />
+                    </span>
+                  </div>
+                  <p className="mt-3 text-3xl font-bold tabular-nums tracking-tight">
+                    {kpi.value}
                   </p>
+                  <p
+                    className="mt-1.5 text-xs leading-relaxed"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    {kpi.sub}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            {insights.map((insight) => {
+              const Icon = insight.icon;
+              return (
+                <div key={insight.label} className="aw-card flex items-start gap-3 p-4">
                   <span
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl"
-                    style={TONES[kpi.tone]}
+                    style={TONES[insight.tone]}
                   >
-                    <Icon size={17} />
+                    <Icon size={16} />
                   </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <p
+                        className="text-xs font-semibold"
+                        style={{ color: "var(--muted)" }}
+                      >
+                        {insight.label}
+                      </p>
+                      <InfoTip label={`About ${insight.label}`}>
+                        {insight.tip}
+                      </InfoTip>
+                    </div>
+                    <p className="mt-1 text-xl font-bold tabular-nums tracking-tight">
+                      {insight.value}
+                    </p>
+                    <p
+                      className="mt-0.5 text-xs leading-relaxed"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      {insight.sub}
+                    </p>
+                  </div>
                 </div>
-                <p className="mt-3 text-3xl font-bold tabular-nums tracking-tight">
-                  {kpi.value}
-                </p>
-                <p className="mt-1.5 text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-                  {kpi.sub}
-                </p>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       ) : null}
 
@@ -186,9 +269,19 @@ export default function DashboardClient({ user }) {
         <section className="aw-card p-5 lg:col-span-2">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold">Risk trend</h2>
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-base font-bold">Risk trend</h2>
+                <InfoTip label="About risk score (0–100)">
+                  <span className="font-semibold" style={{ color: "var(--ink)" }}>
+                    Risk score (0–100)
+                  </span>{" "}
+                  estimates how dangerous a call looks. Low: 0–39 · Medium: 40–69
+                  · Critical: 70–100. Hover the chart to see each day&apos;s
+                  average.
+                </InfoTip>
+              </div>
               <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
-                Average risk score per day · last 14 days
+                Daily average risk score · last 14 days
               </p>
             </div>
             <span className="aw-badge aw-badge-info">
@@ -205,8 +298,8 @@ export default function DashboardClient({ user }) {
               <div className="flex min-h-[260px] items-center justify-center">
                 <EmptyState
                   icon={TrendingUp}
-                  title="No risk history yet"
-                  description="Run the normal task or an attack simulation above to populate the 14-day risk trend."
+                  title="Nothing checked yet"
+                  description="Run a demo above — your daily risk trend will appear here."
                 />
               </div>
             )}
@@ -215,9 +308,9 @@ export default function DashboardClient({ user }) {
 
         <section className="aw-card p-5">
           <div>
-            <h2 className="text-base font-bold">Attack vectors</h2>
+            <h2 className="text-base font-bold">Threat types</h2>
             <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
-              Distribution by classification
+              What got flagged or blocked
             </p>
           </div>
           <div className="mt-5">
@@ -233,8 +326,8 @@ export default function DashboardClient({ user }) {
               <div className="flex min-h-[220px] items-center justify-center">
                 <EmptyState
                   icon={ShieldX}
-                  title="Nothing classified yet"
-                  description="Attack types appear here after inspections run."
+                  title="No threats recorded yet"
+                  description="Flagged and blocked calls will be grouped here by threat type."
                 />
               </div>
             )}
@@ -248,9 +341,9 @@ export default function DashboardClient({ user }) {
           style={{ borderColor: "var(--line)" }}
         >
           <div>
-            <h2 className="text-base font-bold">Recent inspections</h2>
+            <h2 className="text-base font-bold">Recent AI calls</h2>
             <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
-              Latest verdicts across all of your agents
+              Latest results across all of your agents
             </p>
           </div>
           <Link href="/events" className="aw-link shrink-0 text-sm">
@@ -267,32 +360,37 @@ export default function DashboardClient({ user }) {
             {stats.recentEvents.map((item, index) => (
               <li
                 key={item.id}
-                className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
                 style={{
                   borderTop: index === 0 ? "none" : "1px solid var(--line)",
                 }}
               >
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <DecisionBadge decision={item.decision} />
-                  <span className="aw-mono text-xs font-semibold">{item.toolName}</span>
-                  <span className="text-xs" style={{ color: "var(--muted)" }}>
-                    {item.agentName}
-                  </span>
+                <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                  <DecisionBadge decision={item.decision} className="mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">
+                      {item.toolName} · {eventHeadline(item)}
+                    </p>
+                    <p
+                      className="mt-0.5 text-xs"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      {item.agentName} · {formatRelative(item.createdAt)}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: "var(--muted)" }}>
-                  <AttackTypeBadge attackType={item.attackType} />
-                  <span className="tabular-nums">risk {item.riskScore}</span>
-                  <span>·</span>
-                  <span>{formatRelative(item.createdAt)}</span>
-                </div>
+                <RiskBadge
+                  score={item.riskScore}
+                  className="shrink-0 self-start sm:self-center"
+                />
               </li>
             ))}
           </ul>
         ) : (
           <EmptyState
             icon={Activity}
-            title="No inspections yet"
-            description="Run the 1-click simulator above, or send HMAC-signed telemetry to /api/v1/inspect with a scoped capability token."
+            title="No AI calls yet"
+            description="Run a demo above to watch AgentWatch check real signed requests."
           />
         )}
       </section>

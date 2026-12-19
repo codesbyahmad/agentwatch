@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -17,23 +18,29 @@ import {
   X,
 } from "lucide-react";
 import {
-  ATTACK_TYPES,
   ATTACK_TYPE_LABELS,
+  ATTACK_TYPES,
   DECISIONS,
 } from "@/lib/constants.js";
 import ErrorBanner from "./ErrorBanner";
 import EmptyState from "./EmptyState";
 import { ListSkeleton, Skeleton } from "./Skeleton";
-import { AttackTypeBadge, DecisionBadge } from "./Badges";
+import { DecisionBadge, RiskBadge, TaintBadge } from "./Badges";
+import CopyButton from "./CopyButton";
 import {
+  eventHeadline,
   formatDateTime,
   formatRelative,
   prettyJson,
+  riskSeverity,
 } from "./format";
 
 function MetaItem({ label, children }) {
   return (
-    <div className="aw-card-soft min-w-0 p-3" style={{ backgroundColor: "var(--surface)" }}>
+    <div
+      className="aw-card-soft min-w-0 p-3"
+      style={{ backgroundColor: "var(--surface)" }}
+    >
       <dt
         className="text-[0.64rem] font-bold uppercase tracking-[0.09em]"
         style={{ color: "var(--muted)" }}
@@ -41,6 +48,25 @@ function MetaItem({ label, children }) {
         {label}
       </dt>
       <dd className="mt-1 break-words text-xs font-medium">{children}</dd>
+    </div>
+  );
+}
+
+function RawField({ label, children }) {
+  return (
+    <div className="min-w-0">
+      <dt
+        className="text-[0.62rem] font-bold uppercase tracking-[0.08em]"
+        style={{ color: "var(--muted)" }}
+      >
+        {label}
+      </dt>
+      <dd
+        className="aw-mono mt-0.5 break-all text-[0.72rem]"
+        style={{ color: "var(--ink-soft)" }}
+      >
+        {children}
+      </dd>
     </div>
   );
 }
@@ -69,6 +95,7 @@ export default function EventsExplorer() {
   const [feedbackDraft, setFeedbackDraft] = useState({});
   const [feedbackBusy, setFeedbackBusy] = useState(null);
   const [feedbackError, setFeedbackError] = useState({});
+  const [feedbackSaved, setFeedbackSaved] = useState({});
 
   // Debounce the search box.
   useEffect(() => {
@@ -180,6 +207,7 @@ export default function EventsExplorer() {
   async function submitFeedback(eventId, wasAccurate) {
     setFeedbackBusy(eventId);
     setFeedbackError((prev) => ({ ...prev, [eventId]: "" }));
+    setFeedbackSaved((prev) => ({ ...prev, [eventId]: false }));
     try {
       const response = await fetch(`/api/events/${eventId}/feedback`, {
         method: "POST",
@@ -204,6 +232,7 @@ export default function EventsExplorer() {
           },
         };
       });
+      setFeedbackSaved((prev) => ({ ...prev, [eventId]: true }));
     } catch (err) {
       setFeedbackError((prev) => ({
         ...prev,
@@ -234,13 +263,11 @@ export default function EventsExplorer() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="aw-eyebrow">Audit trail</p>
-          <h1 className="mt-2 text-2xl font-bold sm:text-3xl">
-            Traffic &amp; trajectory log
-          </h1>
+          <p className="aw-eyebrow">Events</p>
+          <h1 className="mt-2 text-2xl font-bold sm:text-3xl">AI tool activity</h1>
           <p className="mt-1.5 max-w-2xl text-sm" style={{ color: "var(--muted)" }}>
-            Search every verdict, expand the redacted technical trace, verify the
-            SHA-256 hash chain, and tell us whether the judge got it right.
+            Review every AI tool call, see why it was allowed or blocked, and
+            expand any item for full security logs.
           </p>
         </div>
         <button
@@ -273,7 +300,7 @@ export default function EventsExplorer() {
               <input
                 id="events-search"
                 className="aw-input pl-9"
-                placeholder="Tool, reason, or attack type"
+                placeholder="Search by tool, reason, or threat type"
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
                 maxLength={120}
@@ -283,7 +310,7 @@ export default function EventsExplorer() {
 
           <div>
             <label htmlFor="filter-decision" className="aw-label">
-              Verdict
+              Result
             </label>
             <select
               id="filter-decision"
@@ -294,10 +321,14 @@ export default function EventsExplorer() {
                 setPage(1);
               }}
             >
-              <option value="">All verdicts</option>
+              <option value="">All results</option>
               {DECISIONS.map((item) => (
                 <option key={item} value={item}>
-                  {item === "ALLOW" ? "Allowed" : item === "FLAG" ? "Flagged" : "Blocked"}
+                  {item === "ALLOW"
+                    ? "Allowed"
+                    : item === "FLAG"
+                      ? "Flagged"
+                      : "Blocked"}
                 </option>
               ))}
             </select>
@@ -305,7 +336,7 @@ export default function EventsExplorer() {
 
           <div>
             <label htmlFor="filter-attack" className="aw-label">
-              Attack type
+              Threat type
             </label>
             <select
               id="filter-attack"
@@ -316,7 +347,7 @@ export default function EventsExplorer() {
                 setPage(1);
               }}
             >
-              <option value="">All attack types</option>
+              <option value="">All threat types</option>
               {ATTACK_TYPES.map((item) => (
                 <option key={item} value={item}>
                   {ATTACK_TYPE_LABELS[item] || item}
@@ -374,8 +405,8 @@ export default function EventsExplorer() {
           {hasFilters ? (
             <EmptyState
               icon={Search}
-              title="No events match these filters"
-              description="Try a broader search term or clear the verdict, attack type, and agent filters."
+              title="No calls match these filters"
+              description="Try a wider search, or clear the filters to see every call."
               action={
                 <button type="button" onClick={clearFilters} className="aw-btn aw-btn-secondary">
                   <X size={15} />
@@ -386,11 +417,11 @@ export default function EventsExplorer() {
           ) : (
             <EmptyState
               icon={Activity}
-              title="No traffic inspected yet"
-              description="Run the 1-click attack simulator on the dashboard, or send HMAC-signed telemetry to /api/v1/inspect with a scoped capability token."
+              title="No AI calls recorded yet"
+              description="Run the one-click demo on the Dashboard to see real signed calls get checked and stopped."
               action={
                 <Link href="/dashboard" className="aw-btn aw-btn-primary">
-                  Open the dashboard
+                  Go to Dashboard
                 </Link>
               }
             />
@@ -419,56 +450,45 @@ export default function EventsExplorer() {
                     type="button"
                     onClick={() => toggleExpand(event.id)}
                     aria-expanded={open}
-                    className="flex w-full items-start gap-3 p-4 text-left transition-colors sm:p-5"
+                    className="flex w-full items-start gap-3 p-4 text-left transition-colors sm:gap-4 sm:p-5"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <DecisionBadge decision={event.decision} />
-                        <span className="aw-mono text-xs font-semibold sm:text-sm">
-                          {event.toolName}
+                        <span
+                          className="text-sm font-semibold"
+                          style={{ color: "var(--ink)" }}
+                        >
+                          {event.toolName} · {eventHeadline(event)}
                         </span>
-                        <AttackTypeBadge attackType={event.attackType} />
                       </div>
                       <p
-                        className="mt-1.5 line-clamp-2 text-xs leading-relaxed sm:text-sm"
+                        className="mt-1.5 line-clamp-1 text-xs leading-relaxed sm:text-sm"
                         style={{ color: "var(--ink-soft)" }}
+                        title={event.plainEnglishReason}
                       >
                         {event.plainEnglishReason}
                       </p>
                       <div
-                        className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.7rem]"
+                        className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.72rem]"
                         style={{ color: "var(--muted)" }}
                       >
-                        <span>{event.agentName}</span>
-                        <span>·</span>
-                        <span>seq #{event.sequenceNumber}</span>
-                        <span>·</span>
+                        <span style={{ color: "var(--ink-soft)" }}>
+                          {event.agentName}
+                        </span>
+                        <span aria-hidden="true">·</span>
                         <span title={formatDateTime(event.createdAt)}>
                           {formatRelative(event.createdAt)}
                         </span>
-                        <span>·</span>
-                        <span className="aw-mono">{event.id.slice(-6)}</span>
                       </div>
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-2">
-                      <span
-                        className="text-xs font-bold tabular-nums"
-                        style={{
-                          color:
-                            event.riskScore >= 70
-                              ? "var(--danger)"
-                              : event.riskScore >= 40
-                                ? "var(--warn)"
-                                : "var(--ok)",
-                        }}
-                      >
-                        risk {event.riskScore}
-                      </span>
+                      <RiskBadge score={event.riskScore} />
                       <span
                         className="inline-flex items-center gap-1 text-[0.7rem] font-semibold"
                         style={{ color: "var(--muted)" }}
                       >
-                        {open ? "Hide" : "Details"}
+                        Details
                         <ChevronDown
                           size={14}
                           className={`transition-transform ${open ? "rotate-180" : ""}`}
@@ -504,22 +524,7 @@ export default function EventsExplorer() {
                       {detailData && ev && integrity && (
                         <>
                           <div
-                            className="aw-card-soft p-3.5"
-                            style={{ backgroundColor: "var(--surface)" }}
-                          >
-                            <p
-                              className="text-[0.64rem] font-bold uppercase tracking-[0.09em]"
-                              style={{ color: "var(--muted)" }}
-                            >
-                              Plain-English reason
-                            </p>
-                            <p className="mt-1 text-sm leading-relaxed">
-                              {ev.plainEnglishReason}
-                            </p>
-                          </div>
-
-                          <div
-                            className="flex flex-col gap-2 rounded-xl border p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                            className="rounded-xl border p-3.5"
                             style={{
                               borderColor: integrity.valid
                                 ? "color-mix(in srgb, var(--ok) 35%, transparent)"
@@ -529,76 +534,271 @@ export default function EventsExplorer() {
                                 : "var(--danger-soft)",
                             }}
                           >
-                            <div
-                              className="flex items-start gap-2.5"
-                              style={{
-                                color: integrity.valid ? "var(--ok)" : "var(--danger)",
-                              }}
+                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                              <div
+                                className="flex items-start gap-2.5"
+                                style={{
+                                  color: integrity.valid ? "var(--ok)" : "var(--danger)",
+                                }}
+                              >
+                                {integrity.valid ? (
+                                  <ShieldCheck size={18} className="mt-0.5 shrink-0" />
+                                ) : (
+                                  <ShieldAlert size={18} className="mt-0.5 shrink-0" />
+                                )}
+                                <div>
+                                  <p className="text-sm font-bold">
+                                    {integrity.valid
+                                      ? "Tamper check passed"
+                                      : "Tamper check failed"}
+                                  </p>
+                                  <p
+                                    className="mt-0.5 text-xs leading-relaxed"
+                                    style={{ color: "var(--ink-soft)" }}
+                                  >
+                                    {integrity.valid
+                                      ? "This record matches its saved SHA-256 hash and links correctly to the previous event."
+                                      : "This record does not match its saved hash or its link to the previous event. It may have been changed."}
+                                  </p>
+                                  <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.7rem] font-medium">
+                                    <li>
+                                      {integrity.hashValid
+                                        ? "✓ Contents match hash"
+                                        : "✕ Contents do not match hash"}
+                                    </li>
+                                    <li>
+                                      {integrity.linkValid
+                                        ? "✓ Links to previous event"
+                                        : "✕ Previous link mismatch"}
+                                    </li>
+                                  </ul>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
+                                <span
+                                  className="aw-badge"
+                                  style={{
+                                    backgroundColor: "var(--surface)",
+                                    color: integrity.valid ? "var(--ok)" : "var(--danger)",
+                                  }}
+                                >
+                                  Step #{ev.sequenceNumber}
+                                </span>
+                                <span
+                                  className="aw-badge"
+                                  style={{
+                                    backgroundColor: "var(--surface)",
+                                    color: integrity.valid ? "var(--ok)" : "var(--danger)",
+                                  }}
+                                >
+                                  SHA-256 {integrity.valid ? "verified" : "failed"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div
+                            className="aw-card-soft p-3.5"
+                            style={{ backgroundColor: "var(--surface)" }}
+                          >
+                            <p
+                              className="text-[0.64rem] font-bold uppercase tracking-[0.09em]"
+                              style={{ color: "var(--muted)" }}
                             >
-                              {integrity.valid ? (
-                                <ShieldCheck size={18} className="mt-0.5 shrink-0" />
-                              ) : (
-                                <ShieldAlert size={18} className="mt-0.5 shrink-0" />
-                              )}
-                              <div>
-                                <p className="text-sm font-bold">
-                                  {integrity.valid
-                                    ? "Hash chain verified"
-                                    : "Hash chain integrity check failed"}
+                              Why this verdict
+                            </p>
+                            <p className="mt-1 text-sm leading-relaxed">
+                              {ev.plainEnglishReason}
+                            </p>
+                            {ev.attackType === "INSPECTION_FAILURE" && (
+                              <div
+                                className="mt-3 rounded-lg border p-2.5"
+                                style={{
+                                  borderColor:
+                                    "color-mix(in srgb, var(--danger) 35%, transparent)",
+                                  backgroundColor: "var(--danger-soft)",
+                                }}
+                              >
+                                <p
+                                  className="text-xs font-bold"
+                                  style={{ color: "var(--danger)" }}
+                                >
+                                  Provider / safety check error — blocked by default
                                 </p>
                                 <p
                                   className="mt-0.5 text-xs leading-relaxed"
                                   style={{ color: "var(--ink-soft)" }}
                                 >
-                                  {integrity.valid
-                                    ? "Recomputed SHA-256 matches the stored hash and links correctly to the previous event."
-                                    : "The stored hash does not match this event's contents or its previous hash link. This record may have been tampered with."}
+                                  The AI judge did not return a valid verdict, so
+                                  AgentWatch failed closed and blocked this call.
                                 </p>
                               </div>
-                            </div>
-                            <span
-                              className="aw-badge shrink-0 self-start sm:self-center"
-                              style={{
-                                backgroundColor: "var(--surface)",
-                                color: integrity.valid ? "var(--ok)" : "var(--danger)",
-                              }}
+                            )}
+                            <div
+                              className="mt-3 flex flex-wrap items-center gap-2 text-xs"
+                              style={{ color: "var(--muted)" }}
                             >
-                              seq #{ev.sequenceNumber}
-                            </span>
+                              <span
+                                className="font-semibold"
+                                style={{ color: "var(--ink-soft)" }}
+                              >
+                                Decided by
+                              </span>
+                              <span
+                                className="aw-mono rounded-md px-1.5 py-0.5"
+                                style={{
+                                  backgroundColor: "var(--surface-3)",
+                                  color: "var(--ink-soft)",
+                                }}
+                              >
+                                {ev.modelUsed}
+                              </span>
+                            </div>
                           </div>
 
                           <dl className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
                             <MetaItem label="Agent">{ev.agentName}</MetaItem>
+                            <MetaItem label="Sequence">#{ev.sequenceNumber}</MetaItem>
+                            <MetaItem label="Risk score">
+                              {riskSeverity(ev.riskScore).label} · {ev.riskScore}/100
+                            </MetaItem>
+                            <MetaItem label="Threat type">
+                              {ATTACK_TYPE_LABELS[ev.attackType] || ev.attackType}
+                            </MetaItem>
                             <MetaItem label="Session">
                               <span className="aw-mono break-all">
                                 {trajectory?.sessionId || "—"}
                               </span>
                             </MetaItem>
-                            <MetaItem label="Provenance">{ev.provenance}</MetaItem>
+                            <MetaItem label="Session status">
+                              <span className="aw-mono">
+                                {trajectory?.status || "—"}
+                              </span>
+                            </MetaItem>
+                            <MetaItem label="Source taint flag">
+                              <span className="inline-flex flex-wrap items-center gap-1.5">
+                                <TaintBadge level={ev.provenance} />
+                                <span
+                                  className="aw-mono text-[0.68rem]"
+                                  style={{ color: "var(--muted)" }}
+                                >
+                                  {ev.provenance}
+                                </span>
+                              </span>
+                            </MetaItem>
                             <MetaItem label="Session taint">
-                              {trajectory?.taintLevel || "—"}
-                            </MetaItem>
-                            <MetaItem label="Risk score">{ev.riskScore}/100</MetaItem>
-                            <MetaItem label="Attack type">
-                              {ATTACK_TYPE_LABELS[ev.attackType] || ev.attackType}
-                            </MetaItem>
-                            <MetaItem label="Judge model">{ev.modelUsed}</MetaItem>
-                            <MetaItem label="Recorded">
-                              {formatDateTime(ev.createdAt)}
+                              <span className="inline-flex flex-wrap items-center gap-1.5">
+                                <TaintBadge level={trajectory?.taintLevel || ""} />
+                                <span
+                                  className="aw-mono text-[0.68rem]"
+                                  style={{ color: "var(--muted)" }}
+                                >
+                                  {trajectory?.taintLevel || "—"}
+                                </span>
+                              </span>
                             </MetaItem>
                           </dl>
 
-                          <div>
+                          <div
+                            className="aw-card-soft p-3.5"
+                            style={{ backgroundColor: "var(--surface)" }}
+                          >
                             <p
                               className="text-[0.64rem] font-bold uppercase tracking-[0.09em]"
                               style={{ color: "var(--muted)" }}
                             >
-                              Hash chain
+                              Taint flags &amp; raw fields
                             </p>
-                            <pre className="aw-code aw-scroll mt-1.5 overflow-x-auto whitespace-pre-wrap break-all text-[0.68rem]">
-{`prevEventHash  : ${ev.prevEventHash}
-currentHash    : ${ev.currentEventHash}
-recomputedHash : ${integrity.recomputedHash}`}
+                            <dl className="mt-2.5 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
+                              <RawField label="Tainted session">
+                                {trajectory?.taintLevel === "UNTRUSTED_EXTERNAL"
+                                  ? "Yes — outbound tools blocked"
+                                  : "No"}
+                              </RawField>
+                              <RawField label="Raw decision">{ev.decision}</RawField>
+                              <RawField label="Raw attack type">
+                                {ev.attackType}
+                              </RawField>
+                              <RawField label="Raw provenance">
+                                {ev.provenance}
+                              </RawField>
+                              <RawField label="Raw session status">
+                                {trajectory?.status || "—"}
+                              </RawField>
+                              <RawField label="Raw session taint">
+                                {trajectory?.taintLevel || "—"}
+                              </RawField>
+                              <RawField label="Model used">{ev.modelUsed}</RawField>
+                              <RawField label="Session peak risk">
+                                {trajectory?.riskPeak != null
+                                  ? `${trajectory.riskPeak}/100`
+                                  : "—"}
+                              </RawField>
+                              <RawField label="Last sequence">
+                                {trajectory?.lastSequence != null
+                                  ? `#${trajectory.lastSequence}`
+                                  : "—"}
+                              </RawField>
+                              <RawField label="Recorded">
+                                {formatDateTime(ev.createdAt)}
+                              </RawField>
+                            </dl>
+                          </div>
+
+                          <div
+                            className="aw-card-soft p-3.5"
+                            style={{ backgroundColor: "var(--surface)" }}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p
+                                className="text-[0.64rem] font-bold uppercase tracking-[0.09em]"
+                                style={{ color: "var(--muted)" }}
+                              >
+                                SHA-256 hash chain
+                              </p>
+                              <span
+                                className="text-[0.7rem] font-semibold"
+                                style={{
+                                  color: integrity.valid ? "var(--ok)" : "var(--danger)",
+                                }}
+                              >
+                                {integrity.valid ? "Chain verified" : "Chain check failed"}
+                              </span>
+                            </div>
+                            <pre className="aw-code aw-scroll mt-2 overflow-x-auto whitespace-pre-wrap break-all text-[0.68rem]">
+{`prevEventHash      : ${ev.prevEventHash}
+previousRecorded   : ${integrity.previousRecordedHash || "genesis hash (first event in session)"}
+currentEventHash   : ${ev.currentEventHash}
+storedHash         : ${integrity.storedHash}
+recomputedHash     : ${integrity.recomputedHash}
+contentsMatchHash  : ${integrity.hashValid ? "yes" : "no"}
+linksToPrevEvent   : ${integrity.linkValid ? "yes" : "no"}`}
+                            </pre>
+                          </div>
+
+                          <div>
+                            <div className="flex flex-wrap items-end justify-between gap-2">
+                              <div>
+                                <p
+                                  className="text-[0.64rem] font-bold uppercase tracking-[0.09em]"
+                                  style={{ color: "var(--muted)" }}
+                                >
+                                  Redacted payload (JSON)
+                                </p>
+                                <p
+                                  className="mt-0.5 text-[0.7rem]"
+                                  style={{ color: "var(--muted)" }}
+                                >
+                                  Secrets and PII are masked before storage.
+                                </p>
+                              </div>
+                              <CopyButton
+                                value={prettyJson(ev.redactedPayload)}
+                                label="Copy JSON"
+                              />
+                            </div>
+                            <pre className="aw-code aw-scroll mt-2 max-h-72 overflow-auto text-[0.68rem]">
+                              {prettyJson(ev.redactedPayload)}
                             </pre>
                           </div>
 
@@ -611,7 +811,7 @@ recomputedHash : ${integrity.recomputedHash}`}
                                 size={14}
                                 className="transition-transform group-open:rotate-180"
                               />
-                              Technical JSON trace (redacted payload, links &amp; integrity)
+                              Full technical trace (event, integrity &amp; trajectory)
                             </summary>
                             <pre className="aw-code aw-scroll mt-2 max-h-80 overflow-auto text-[0.68rem]">
                               {prettyJson({ event: ev, integrity, trajectory })}
@@ -629,13 +829,14 @@ recomputedHash : ${integrity.recomputedHash}`}
                                   className="mt-0.5 text-xs"
                                   style={{ color: "var(--muted)" }}
                                 >
-                                  Your feedback calibrates precision and recall on the
-                                  dashboard.
+                                  Your feedback updates precision and recall on the
+                                  Dashboard.
                                 </p>
                               </div>
                               {feedback && (
                                 <span className="aw-badge aw-badge-info shrink-0 self-start">
-                                  Saved: {feedback.wasAccurate ? "Accurate" : "False Positive"}
+                                  Saved:{" "}
+                                  {feedback.wasAccurate ? "Accurate" : "False positive"}
                                 </span>
                               )}
                             </div>
@@ -643,7 +844,7 @@ recomputedHash : ${integrity.recomputedHash}`}
                             <div className="mt-3 flex flex-col gap-2 lg:flex-row">
                               <input
                                 className="aw-input flex-1"
-                                placeholder="Optional note for the audit log…"
+                                placeholder="Add an optional note for the audit log…"
                                 value={feedbackDraft[ev.id] ?? ""}
                                 onChange={(event) =>
                                   setFeedbackDraft((prev) => ({
@@ -683,10 +884,21 @@ recomputedHash : ${integrity.recomputedHash}`}
                                   }`}
                                 >
                                   <ThumbsDown size={14} />
-                                  False Positive
+                                  False positive
                                 </button>
                               </div>
                             </div>
+
+                            {feedbackSaved[ev.id] && (
+                              <div className="aw-notice mt-3" role="status">
+                                <CheckCircle2
+                                  size={15}
+                                  className="mt-0.5 shrink-0"
+                                  style={{ color: "var(--ok)" }}
+                                />
+                                <div>Feedback saved — thank you.</div>
+                              </div>
+                            )}
 
                             {feedbackError[ev.id] && (
                               <div className="mt-3">
@@ -741,7 +953,7 @@ recomputedHash : ${integrity.recomputedHash}`}
               <span className="font-semibold" style={{ color: "var(--ink)" }}>
                 {pagination.total}
               </span>{" "}
-              events
+              calls
             </p>
             <div className="flex items-center gap-2">
               <button

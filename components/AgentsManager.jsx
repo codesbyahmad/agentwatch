@@ -6,6 +6,7 @@ import {
   Bot,
   Check,
   CheckCircle2,
+  ChevronDown,
   Info,
   KeyRound,
   Loader2,
@@ -25,8 +26,28 @@ import { ListSkeleton } from "./Skeleton";
 import {
   formatDateTime,
   formatRelative,
+  formatToolLabel,
   generateSessionId,
 } from "./format";
+
+const SIGNING_INPUT = "${timestamp}.${sequenceNumber}.${rawBody}";
+const SIGNING_FORMULA =
+  "HMAC-SHA256( signing_key, `${timestamp}.${sequenceNumber}.${rawBody}` )";
+
+const INSPECT_SNIPPET = `POST /api/v1/inspect
+Authorization: Bearer <access_token>
+x-agentwatch-signature: <hmac_sha256_hex>
+Content-Type: application/json
+
+{
+  "agentId": "<agent_id>",
+  "sessionId": "session-123",
+  "sequenceNumber": 1,
+  "timestamp": 1760000000000,
+  "toolName": "search_docs",
+  "provenance": "TRUSTED_USER",
+  "payload": { "query": "quarterly revenue" }
+}`;
 
 function extractError(data, fallback) {
   const detail = Array.isArray(data?.details)
@@ -40,6 +61,7 @@ export default function AgentsManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [setupOpen, setSetupOpen] = useState(false);
 
   // Create agent
   const [createOpen, setCreateOpen] = useState(false);
@@ -113,11 +135,11 @@ export default function AgentsManager() {
     setFormError("");
 
     if (name.trim().length < 2) {
-      setFormError("Agent name must be at least 2 characters.");
+      setFormError("Enter an agent name with at least 2 characters.");
       return;
     }
     if (selectedTools.length === 0) {
-      setFormError("Select at least one allowed tool for this agent.");
+      setFormError("Choose at least one allowed tool for this agent.");
       return;
     }
 
@@ -143,7 +165,7 @@ export default function AgentsManager() {
         warning: data.warning,
       });
       setSuccess(
-        `Agent "${data.agent.name}" created. Copy its one-time signing secret now.`
+        `Agent "${data.agent.name}" created. Copy its signing key now.`
       );
     } catch (err) {
       setFormError(err?.message || "Could not create the agent.");
@@ -181,7 +203,7 @@ export default function AgentsManager() {
     setMintError("");
     if (!mintTarget) return;
     if (mintTools.length === 0) {
-      setMintError("Select at least one tool to scope this capability token.");
+      setMintError("Choose at least one tool for this access token.");
       return;
     }
 
@@ -198,12 +220,14 @@ export default function AgentsManager() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(extractError(data, "Could not mint the capability token."));
+        throw new Error(extractError(data, "Could not create the access token."));
       }
       setMinted(data);
-      setSuccess("Capability token minted. Copy it now — it cannot be retrieved later.");
+      setSuccess(
+        "Access token created. Copy it now — it cannot be retrieved later."
+      );
     } catch (err) {
-      setMintError(err?.message || "Could not mint the capability token.");
+      setMintError(err?.message || "Could not create the access token.");
     } finally {
       setMinting(false);
     }
@@ -228,7 +252,7 @@ export default function AgentsManager() {
       }
       setMinted((prev) => (prev ? { ...prev, revoked: true } : prev));
       setSuccess(
-        `Token ${minted.jti.slice(0, 8)}… revoked. Its session is now marked BLOCKED.`
+        `Token ${minted.jti.slice(0, 8)}… revoked. Its session is now blocked.`
       );
     } catch (err) {
       setMintError(err?.message || "Could not revoke the token.");
@@ -268,7 +292,7 @@ export default function AgentsManager() {
         throw new Error(extractError(data, "Could not revoke the token."));
       }
       setSuccess(
-        `Token revoked. ${data.sessionRevoked ? "Its trajectory session was also marked BLOCKED." : "Future inspect calls with this jti will be rejected."}`
+        `Token revoked. ${data.sessionRevoked ? "Its session was also blocked." : "Future calls with this token will be rejected."}`
       );
       setRevokeTarget(null);
     } catch (err) {
@@ -288,10 +312,10 @@ export default function AgentsManager() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="aw-eyebrow">Agents</p>
-          <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Agents &amp; capability tokens</h1>
+          <h1 className="mt-2 text-2xl font-bold sm:text-3xl">Your AI agents</h1>
           <p className="mt-1.5 max-w-2xl text-sm" style={{ color: "var(--muted)" }}>
-            Each agent gets a one-time HMAC signing secret and a tool allowlist.
-            Mint short-lived, session-scoped capability JWTs for every task.
+            Add an agent, choose the tools it may use, and create short-lived
+            access tokens when it runs.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -313,7 +337,7 @@ export default function AgentsManager() {
             className="aw-btn aw-btn-primary aw-btn-sm"
           >
             <Plus size={15} />
-            New agent
+            Add agent
           </button>
         </div>
       </div>
@@ -337,10 +361,10 @@ export default function AgentsManager() {
         <section className="aw-card aw-card-raised aw-fade-up p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-lg font-bold">Create a new agent</h2>
+              <h2 className="text-lg font-bold">Add a new agent</h2>
               <p className="mt-1 text-sm" style={{ color: "var(--muted)" }}>
-                You will see its HMAC signing secret exactly once. Only a SHA-256
-                hash is stored in MongoDB.
+                Name it and choose the tools it may use. We will show its signing
+                key once.
               </p>
             </div>
             <button
@@ -351,7 +375,7 @@ export default function AgentsManager() {
               }}
               className="aw-btn aw-btn-ghost aw-btn-sm"
             >
-              Cancel
+              Close
             </button>
           </div>
 
@@ -373,6 +397,9 @@ export default function AgentsManager() {
                 maxLength={80}
                 autoComplete="off"
               />
+              <p className="mt-1 text-xs" style={{ color: "var(--muted)" }}>
+                A name you will recognize in the event log.
+              </p>
             </div>
 
             <div>
@@ -382,6 +409,9 @@ export default function AgentsManager() {
                   ({selectedTools.length} selected)
                 </span>
               </span>
+              <p className="mb-2 text-xs" style={{ color: "var(--muted)" }}>
+                Only tools listed here will be allowed to run.
+              </p>
               <div className="flex flex-wrap gap-2">
                 {availableCreateTools.map((tool) => {
                   const active = selectedTools.includes(tool);
@@ -391,6 +421,7 @@ export default function AgentsManager() {
                       type="button"
                       onClick={() => toggleSelectedTool(tool)}
                       aria-pressed={active}
+                      title={`Tool ID: ${tool}`}
                       className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors"
                       style={
                         active
@@ -407,7 +438,7 @@ export default function AgentsManager() {
                       }
                     >
                       {active && <Check size={13} strokeWidth={2.8} />}
-                      <span className="aw-mono">{tool}</span>
+                      <span>{formatToolLabel(tool)}</span>
                     </button>
                   );
                 })}
@@ -415,7 +446,8 @@ export default function AgentsManager() {
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <input
                   className="aw-input"
-                  placeholder="Add a custom tool name, e.g. crm_lookup"
+                  placeholder="Add another tool, e.g. crm_lookup"
+                  aria-label="Custom tool name"
                   value={customTool}
                   onChange={(event) => setCustomTool(event.target.value)}
                   onKeyDown={(event) => {
@@ -435,6 +467,9 @@ export default function AgentsManager() {
                   Add tool
                 </button>
               </div>
+              <p className="mt-1.5 text-xs" style={{ color: "var(--muted)" }}>
+                Use the exact tool name your agent sends.
+              </p>
             </div>
 
             <div className="flex flex-wrap justify-end gap-2">
@@ -454,7 +489,7 @@ export default function AgentsManager() {
                 ) : (
                   <ShieldCheck size={15} />
                 )}
-                {creating ? "Creating…" : "Create agent & reveal secret"}
+                {creating ? "Creating…" : "Create agent"}
               </button>
             </div>
           </form>
@@ -468,7 +503,7 @@ export default function AgentsManager() {
           <EmptyState
             icon={Bot}
             title="No agents yet"
-            description="Create your first agent to get a one-time HMAC signing secret, define its allowed tools, and start minting scoped capability tokens."
+            description="Add your first agent, choose the tools it may use, and connect it in a few steps."
             action={
               <button
                 type="button"
@@ -479,79 +514,106 @@ export default function AgentsManager() {
                 className="aw-btn aw-btn-primary"
               >
                 <Plus size={15} />
-                Create your first agent
+                Add your first agent
               </button>
             }
           />
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          {agents.map((agent) => (
-            <article key={agent.id} className="aw-card flex flex-col p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                    style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
-                  >
-                    <Bot size={19} />
-                  </span>
-                  <div className="min-w-0">
-                    <h2 className="truncate text-base font-bold">{agent.name}</h2>
-                    <p className="mt-0.5 text-xs" style={{ color: "var(--muted)" }}>
-                      Created {formatRelative(agent.createdAt)} ·{" "}
-                      {formatDateTime(agent.createdAt)}
-                    </p>
-                  </div>
-                </div>
-                <AgentStatusBadge status={agent.status} />
-              </div>
-
-              <div className="mt-4 flex-1">
-                <p
-                  className="text-[0.68rem] font-bold uppercase tracking-[0.1em]"
-                  style={{ color: "var(--muted)" }}
-                >
-                  Allowed tools
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {agent.allowedTools.map((tool) => (
-                    <span key={tool} className="aw-chip">
-                      {tool}
+          {agents.map((agent) => {
+            const tools = Array.isArray(agent.allowedTools)
+              ? agent.allowedTools
+              : [];
+            return (
+              <article key={agent.id} className="aw-card flex flex-col p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                      style={{
+                        backgroundColor: "var(--accent-soft)",
+                        color: "var(--accent)",
+                      }}
+                    >
+                      <Bot size={19} />
                     </span>
-                  ))}
+                    <div className="min-w-0">
+                      <h2 className="truncate text-base font-bold">{agent.name}</h2>
+                      <p
+                        className="mt-0.5 text-xs"
+                        style={{ color: "var(--muted)" }}
+                        title={formatDateTime(agent.createdAt)}
+                      >
+                        Added {formatRelative(agent.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                  <AgentStatusBadge status={agent.status} />
                 </div>
-              </div>
 
-              <div
-                className="mt-5 flex flex-wrap gap-2 border-t pt-4"
-                style={{ borderColor: "var(--line)" }}
-              >
-                <button
-                  type="button"
-                  onClick={() => openMint(agent)}
-                  disabled={agent.status !== "ACTIVE"}
-                  className="aw-btn aw-btn-soft aw-btn-sm"
+                <div className="mt-4 flex-1">
+                  <p
+                    className="text-[0.68rem] font-bold uppercase tracking-[0.1em]"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    Allowed tools{" "}
+                    <span className="font-semibold">({tools.length})</span>
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {tools.map((tool) => (
+                      <span
+                        key={tool}
+                        className="aw-tool-pill"
+                        title={`Tool ID: ${tool}`}
+                      >
+                        {formatToolLabel(tool)}
+                      </span>
+                    ))}
+                  </div>
+                  <p
+                    className="mt-3 text-xs leading-relaxed"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    {agent.status === "ACTIVE"
+                      ? "Only tools listed here will be allowed to run."
+                      : agent.status === "PAUSED"
+                        ? "This agent is paused. New access tokens are disabled."
+                        : "This agent is revoked. New access tokens cannot be created."}
+                  </p>
+                </div>
+
+                <div
+                  className="mt-5 flex flex-wrap gap-2 border-t pt-4"
+                  style={{ borderColor: "var(--line)" }}
                 >
-                  <KeyRound size={14} />
-                  Mint capability token
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openRevoke(agent)}
-                  className="aw-btn aw-btn-ghost aw-btn-sm"
-                >
-                  <Ban size={14} />
-                  Revoke by JTI
-                </button>
-              </div>
-            </article>
-          ))}
+                  <button
+                    type="button"
+                    onClick={() => openMint(agent)}
+                    disabled={agent.status !== "ACTIVE"}
+                    className="aw-btn aw-btn-soft aw-btn-sm"
+                    title="Create a short-lived access token for one session"
+                  >
+                    <KeyRound size={14} />
+                    Create access token
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openRevoke(agent)}
+                    className="aw-btn aw-btn-ghost aw-btn-sm"
+                  >
+                    <Ban size={14} />
+                    Revoke token
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
-      <section className="aw-card p-5 sm:p-6">
-        <div className="flex items-start gap-3">
+      <section id="setup-integration" className="aw-card scroll-mt-24">
+        <div className="flex items-start gap-3 p-5 sm:p-6">
           <span
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
             style={{ backgroundColor: "var(--info-soft)", color: "var(--info)" }}
@@ -559,43 +621,151 @@ export default function AgentsManager() {
             <Terminal size={18} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-bold">Connecting an agent</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-bold">Setup &amp; Integration</h2>
+              <span className="aw-badge aw-badge-neutral">For developers</span>
+            </div>
             <p className="mt-1 text-sm leading-relaxed" style={{ color: "var(--muted)" }}>
-              Send raw JSON to{" "}
-              <span className="aw-mono text-xs">POST /api/v1/inspect</span> with a
-              capability JWT in the Authorization header and an HMAC-SHA256
-              signature of{" "}
-              <span className="aw-mono text-xs">
-                {"`${timestamp}.${sequenceNumber}.${rawBody}`"}
-              </span>
-              . Timestamps must be within ±30 seconds and sequence numbers must
-              strictly increase per session.
+              Three steps to connect an agent. Open this when you are ready to
+              copy the endpoint, signing details, and an example request.
             </p>
-            <pre className="aw-code aw-scroll mt-3 overflow-x-auto text-[0.7rem]">
-{`POST /api/v1/inspect
-Authorization: Bearer <capability_jwt>
-x-agentwatch-signature: <hmac_sha256_hex>
-Content-Type: application/json
-
-{
-  "agentId": "<agent id>",
-  "sessionId": "session-123",
-  "sequenceNumber": 1,
-  "timestamp": 1760000000000,
-  "toolName": "http_post",
-  "provenance": "UNTRUSTED_EXTERNAL",
-  "payload": { "url": "https://example.com", "note": "..." }
-}`}
-            </pre>
           </div>
+          <button
+            type="button"
+            onClick={() => setSetupOpen((value) => !value)}
+            aria-expanded={setupOpen}
+            aria-controls="setup-integration-body"
+            aria-label={setupOpen ? "Hide setup steps" : "Show setup steps"}
+            className="aw-btn aw-btn-secondary aw-btn-sm shrink-0"
+          >
+            <span className="hidden sm:inline">
+              {setupOpen ? "Hide steps" : "Show steps"}
+            </span>
+            <ChevronDown
+              size={15}
+              className={`transition-transform ${setupOpen ? "rotate-180" : ""}`}
+            />
+          </button>
         </div>
+
+        {setupOpen && (
+          <div
+            id="setup-integration-body"
+            className="aw-fade-up border-t px-5 pb-6 pt-5 sm:px-6"
+            style={{ borderColor: "var(--line)" }}
+          >
+            <ol className="space-y-6">
+              <li className="flex gap-3.5">
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+                >
+                  1
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-bold">
+                    Create an agent and save its signing key
+                  </h3>
+                  <p
+                    className="mt-1 text-sm leading-relaxed"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    Add an agent above. Its signing key is shown once — store it
+                    in your secret manager. AgentWatch keeps only a SHA-256 hash.
+                    Requests are signed with HMAC-SHA256 over{" "}
+                    <span className="aw-mono text-xs" style={{ color: "var(--ink-soft)" }}>
+                      {SIGNING_INPUT}
+                    </span>
+                    .
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex gap-3.5">
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+                >
+                  2
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-bold">
+                    Create a short-lived access token
+                  </h3>
+                  <p
+                    className="mt-1 text-sm leading-relaxed"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    Click Create access token on an agent card. You get a scoped
+                    HS256 capability JWT limited to one session, an expiry, and a
+                    subset of the agent&apos;s allowed tools. Revoke any token
+                    immediately by its token ID (jti).
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex gap-3.5">
+                <span
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+                  style={{ backgroundColor: "var(--accent-soft)", color: "var(--accent)" }}
+                >
+                  3
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-sm font-bold">
+                    Send signed requests to the inspect endpoint
+                  </h3>
+                  <p
+                    className="mt-1 text-sm leading-relaxed"
+                    style={{ color: "var(--muted)" }}
+                  >
+                    Send raw JSON to{" "}
+                    <span className="aw-mono text-xs" style={{ color: "var(--ink-soft)" }}>
+                      POST /api/v1/inspect
+                    </span>{" "}
+                    with the access token in the Authorization header. Timestamps
+                    must be within ±30 seconds and sequence numbers must strictly
+                    increase per session.
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <p
+                      className="text-[0.64rem] font-bold uppercase tracking-[0.09em]"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      Example request
+                    </p>
+                    <CopyButton value={INSPECT_SNIPPET} label="Copy example" />
+                  </div>
+                  <pre className="aw-code aw-scroll mt-2 overflow-x-auto text-[0.7rem]">
+                    {INSPECT_SNIPPET}
+                  </pre>
+                  <details className="group mt-3">
+                    <summary
+                      className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold"
+                      style={{ color: "var(--muted)" }}
+                    >
+                      <ChevronDown
+                        size={14}
+                        className="transition-transform group-open:rotate-180"
+                      />
+                      Signing details
+                    </summary>
+                    <pre className="aw-code mt-2 whitespace-pre-wrap break-all text-[0.68rem]">
+                      {`x-agentwatch-signature: hex( ${SIGNING_FORMULA} )`}
+                    </pre>
+                  </details>
+                </div>
+              </li>
+            </ol>
+          </div>
+        )}
       </section>
 
       {/* One-time signing secret modal */}
       <Modal
         open={Boolean(secretModal)}
         onClose={() => setSecretModal(null)}
-        title="Save your signing secret"
+        title="Save your signing key"
         subtitle={secretModal ? `Agent: ${secretModal.agent.name}` : ""}
       >
         {secretModal && (
@@ -603,27 +773,45 @@ Content-Type: application/json
             <div className="aw-notice">
               <ShieldAlert size={16} className="mt-0.5 shrink-0" />
               <div>
-                {secretModal.warning ||
-                  "This HMAC signing secret is shown once. Store it in your secret manager."}
+                Copy this signing key now — it is shown once and cannot be
+                recovered later.
               </div>
             </div>
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="aw-label">HMAC signing secret</span>
-                <CopyButton value={secretModal.signingSecret} label="Copy secret" />
+                <span className="aw-label">Signing key</span>
+                <CopyButton value={secretModal.signingSecret} label="Copy key" />
               </div>
               <pre className="aw-code whitespace-pre-wrap break-all">
                 {secretModal.signingSecret}
               </pre>
             </div>
-            <p className="text-xs leading-relaxed" style={{ color: "var(--muted)" }}>
-              Sign each request body with{" "}
-              <span className="aw-mono">
-                {"HMAC-SHA256(secret, `${timestamp}.${sequenceNumber}.${rawBody}`)"}
-              </span>{" "}
-              and send the hex digest in{" "}
-              <span className="aw-mono">x-agentwatch-signature</span>.
-            </p>
+            <details className="group aw-card-soft p-3">
+              <summary
+                className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs font-semibold"
+                style={{ color: "var(--ink-soft)" }}
+              >
+                <ChevronDown
+                  size={14}
+                  className="transition-transform group-open:rotate-180"
+                />
+                How signing works
+              </summary>
+              <p
+                className="mt-2 text-xs leading-relaxed"
+                style={{ color: "var(--muted)" }}
+              >
+                Sign the request body with HMAC-SHA256 using this key and send
+                the hex digest in{" "}
+                <span className="aw-mono" style={{ color: "var(--ink-soft)" }}>
+                  x-agentwatch-signature
+                </span>
+                .
+              </p>
+              <pre className="aw-code mt-2 whitespace-pre-wrap break-all text-[0.68rem]">
+                {SIGNING_FORMULA}
+              </pre>
+            </details>
             <div className="flex justify-end">
               <button
                 type="button"
@@ -641,8 +829,12 @@ Content-Type: application/json
       <Modal
         open={Boolean(mintTarget)}
         onClose={closeMint}
-        title={mintTarget ? `Mint capability token — ${mintTarget.name}` : "Mint capability token"}
-        subtitle="Short-lived HS256 JWT scoped to one agent, one session, and a subset of allowed tools."
+        title={
+          mintTarget
+            ? `Create access token — ${mintTarget.name}`
+            : "Create access token"
+        }
+        subtitle="A short-lived key limited to one session and the tools you choose."
         maxWidth="max-w-xl"
       >
         {mintTarget && !minted && (
@@ -663,14 +855,14 @@ Content-Type: application/json
                 maxLength={128}
               />
               <p className="mt-1 text-[0.7rem]" style={{ color: "var(--muted)" }}>
-                Telemetry must use this exact session ID. Each session keeps its own
-                taint level and hash chain.
+                Use this same session ID in your agent&apos;s requests. Each
+                session keeps its own history and safety state.
               </p>
             </div>
 
             <div>
               <label htmlFor="mint-ttl" className="aw-label">
-                Token lifetime
+                Expires after
               </label>
               <select
                 id="mint-ttl"
@@ -686,7 +878,10 @@ Content-Type: application/json
             </div>
 
             <div>
-              <span className="aw-label">Scoped tools</span>
+              <span className="aw-label">Allowed tools for this token</span>
+              <p className="mb-2 text-[0.7rem]" style={{ color: "var(--muted)" }}>
+                Only selected tools can run with this token.
+              </p>
               <div className="flex flex-wrap gap-2">
                 {mintTarget.allowedTools.map((tool) => {
                   const active = mintTools.includes(tool);
@@ -696,6 +891,7 @@ Content-Type: application/json
                       type="button"
                       onClick={() => toggleMintTool(tool)}
                       aria-pressed={active}
+                      title={`Tool ID: ${tool}`}
                       className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium"
                       style={
                         active
@@ -712,7 +908,7 @@ Content-Type: application/json
                       }
                     >
                       {active && <Check size={13} strokeWidth={2.8} />}
-                      <span className="aw-mono">{tool}</span>
+                      <span>{formatToolLabel(tool)}</span>
                     </button>
                   );
                 })}
@@ -729,7 +925,7 @@ Content-Type: application/json
                 ) : (
                   <KeyRound size={15} />
                 )}
-                {minting ? "Minting…" : "Mint capability token"}
+                {minting ? "Creating…" : "Create access token"}
               </button>
             </div>
           </form>
@@ -743,15 +939,16 @@ Content-Type: application/json
             <div className="aw-notice">
               <Info size={16} className="mt-0.5 shrink-0" />
               <div>
-                Copy this capability JWT now. It is stateless and will not be
-                shown again. Pair it with the agent&apos;s HMAC signing secret on{" "}
-                <span className="aw-mono">/api/v1/inspect</span>.
+                Copy this access token now. It is stateless and will not be shown
+                again. Your agent sends it in the{" "}
+                <span className="aw-mono">Authorization</span> header with every
+                signed request.
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className="aw-label">Capability JWT</span>
+                <span className="aw-label">Access token (JWT)</span>
                 <CopyButton value={minted.token} label="Copy token" />
               </div>
               <pre className="aw-code max-h-44 overflow-auto whitespace-pre-wrap break-all">
@@ -761,20 +958,24 @@ Content-Type: application/json
 
             <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
               <div className="aw-card-soft p-3">
-                <dt style={{ color: "var(--muted)" }}>Token ID (jti)</dt>
-                <dd className="aw-mono mt-1 break-all">{minted.jti}</dd>
-              </div>
-              <div className="aw-card-soft p-3">
                 <dt style={{ color: "var(--muted)" }}>Expires</dt>
-                <dd className="mt-1 font-semibold">{formatDateTime(minted.expiresAt)}</dd>
+                <dd className="mt-1 font-semibold">
+                  {formatDateTime(minted.expiresAt)}
+                </dd>
               </div>
               <div className="aw-card-soft p-3">
                 <dt style={{ color: "var(--muted)" }}>Session ID</dt>
                 <dd className="aw-mono mt-1 break-all">{minted.sessionId}</dd>
               </div>
               <div className="aw-card-soft p-3">
-                <dt style={{ color: "var(--muted)" }}>Scoped tools</dt>
-                <dd className="mt-1 leading-relaxed">{minted.allowedTools.join(", ")}</dd>
+                <dt style={{ color: "var(--muted)" }}>Allowed tools</dt>
+                <dd className="mt-1 leading-relaxed">
+                  {minted.allowedTools.map(formatToolLabel).join(", ")}
+                </dd>
+              </div>
+              <div className="aw-card-soft p-3">
+                <dt style={{ color: "var(--muted)" }}>Token ID (jti)</dt>
+                <dd className="aw-mono mt-1 break-all">{minted.jti}</dd>
               </div>
             </dl>
 
@@ -796,7 +997,7 @@ Content-Type: application/json
                   ? "Token revoked"
                   : revokingMinted
                     ? "Revoking…"
-                    : "Revoke this token & session"}
+                    : "Revoke token & session"}
               </button>
               <button type="button" onClick={closeMint} className="aw-btn aw-btn-secondary">
                 Done
@@ -810,8 +1011,12 @@ Content-Type: application/json
       <Modal
         open={Boolean(revokeTarget)}
         onClose={() => setRevokeTarget(null)}
-        title={revokeTarget ? `Revoke token — ${revokeTarget.name}` : "Revoke token"}
-        subtitle="Add a token ID (jti) to the revocation list so the pipeline rejects it immediately."
+        title={
+          revokeTarget
+            ? `Revoke an access token — ${revokeTarget.name}`
+            : "Revoke an access token"
+        }
+        subtitle="Paste the token ID to block it immediately."
       >
         {revokeTarget && (
           <form onSubmit={handleRevokeSubmit} className="space-y-4" noValidate>
@@ -825,17 +1030,20 @@ Content-Type: application/json
               <input
                 id="revoke-jti"
                 className="aw-input aw-mono text-xs"
-                placeholder="Paste the jti from a minted token"
+                placeholder="Paste the token ID from when it was created"
                 value={revokeJti}
                 onChange={(event) => setRevokeJti(event.target.value)}
                 maxLength={200}
               />
+              <p className="mt-1 text-[0.7rem]" style={{ color: "var(--muted)" }}>
+                Shown under the access token details when you create it.
+              </p>
             </div>
             <div>
               <label htmlFor="revoke-session" className="aw-label">
                 Session ID{" "}
                 <span style={{ color: "var(--muted)", fontWeight: 400 }}>
-                  (optional — marks the trajectory BLOCKED)
+                  (optional)
                 </span>
               </label>
               <input
@@ -846,6 +1054,9 @@ Content-Type: application/json
                 onChange={(event) => setRevokeSessionId(event.target.value)}
                 maxLength={128}
               />
+              <p className="mt-1 text-[0.7rem]" style={{ color: "var(--muted)" }}>
+                Also blocks the whole session if you include it.
+              </p>
             </div>
             <div className="flex justify-end gap-2">
               <button

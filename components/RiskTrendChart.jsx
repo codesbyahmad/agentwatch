@@ -27,13 +27,13 @@ function TrendTooltip({ active, payload }) {
     <div className="aw-card p-3 text-xs" style={{ boxShadow: "var(--shadow)" }}>
       <p className="font-semibold">{point.label}</p>
       <p className="mt-1" style={{ color: "var(--muted)" }}>
-        Avg risk:{" "}
+        Average risk score:{" "}
         <span className="font-semibold" style={{ color: "var(--ink)" }}>
           {point.avgRisk}/100
         </span>
       </p>
       <p style={{ color: "var(--muted)" }}>
-        {point.events} inspected · {point.blocked} blocked
+        {point.events} calls checked · {point.blocked} blocked
       </p>
     </div>
   );
@@ -51,20 +51,20 @@ export default function RiskTrendChart({ data = [] }) {
         <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
           <defs>
             <linearGradient id="awRiskFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#6366f1" stopOpacity={0.38} />
-              <stop offset="100%" stopColor="#6366f1" stopOpacity={0.03} />
+              <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.34} />
+              <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.03} />
             </linearGradient>
           </defs>
           <CartesianGrid
             strokeDasharray="3 3"
-            stroke="rgba(148, 163, 184, 0.28)"
+            stroke="var(--line)"
             vertical={false}
           />
           <XAxis
             dataKey="label"
             tickLine={false}
             axisLine={false}
-            tick={{ fontSize: 11, fill: "#8b95a7" }}
+            tick={{ fontSize: 11, fill: "var(--muted)" }}
             interval="preserveStartEnd"
             minTickGap={22}
           />
@@ -73,19 +73,19 @@ export default function RiskTrendChart({ data = [] }) {
             ticks={[0, 25, 50, 75, 100]}
             tickLine={false}
             axisLine={false}
-            tick={{ fontSize: 11, fill: "#8b95a7" }}
+            tick={{ fontSize: 11, fill: "var(--muted)" }}
             width={44}
           />
-          <Tooltip content={<TrendTooltip />} cursor={{ stroke: "rgba(148,163,184,0.4)" }} />
+          <Tooltip content={<TrendTooltip />} cursor={{ stroke: "var(--line-strong)" }} />
           <Area
             type="monotone"
             dataKey="avgRisk"
-            name="Avg risk"
-            stroke="#6366f1"
+            name="Average risk score"
+            stroke="var(--accent)"
             strokeWidth={2.4}
             fill="url(#awRiskFill)"
             dot={false}
-            activeDot={{ r: 4, strokeWidth: 2, stroke: "#ffffff" }}
+            activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }}
           />
         </AreaChart>
       </ResponsiveContainer>

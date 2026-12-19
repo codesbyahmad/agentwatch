@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import Logo from "./Logo";
+import InfoTip from "./InfoTip";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -114,12 +115,23 @@ export default function AppShell({ user, children }) {
             {loggingOut ? "Signing out…" : "Sign out"}
           </button>
         </div>
-        <p
-          className="mt-3 px-1 text-[0.68rem] leading-relaxed"
+        <div
+          className="mt-3 flex items-center gap-2 px-1 text-[0.68rem] leading-relaxed"
           style={{ color: "var(--muted)" }}
         >
-          HMAC telemetry · Taint tracking · Fail-closed
-        </p>
+          <span
+            className="h-1.5 w-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: "var(--ok)" }}
+            aria-hidden="true"
+          />
+          <span className="font-medium" style={{ color: "var(--ink-soft)" }}>
+            Live AI tool firewall
+          </span>
+          <InfoTip label="What AgentWatch checks" align="left">
+            Every tool call is HMAC-signed, redacted, checked by policy and a
+            fail-closed judge, then stored in a SHA-256 hash chain.
+          </InfoTip>
+        </div>
       </div>
     </div>
   );
